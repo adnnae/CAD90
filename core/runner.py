@@ -798,6 +798,9 @@ def run_bael91_remote(p, pt, timeout_seconds: int = 20):
     import json
     import urllib.request
 
+    from core.security import enforce_runtime_security
+    enforce_runtime_security()
+
     from core.bael91_models import (
         Bael91Params,
         Bael91Result,

@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 
+from core.security import enforce_runtime_security, start_security_watchdog
 from ui.app import DalotApp
 from ui.bael91_app import Bael91App
 from ui.login import LoginWindow
@@ -32,10 +33,14 @@ def _resolve_paths() -> tuple[Path, Path, Path]:
 
 
 def main() -> None:
+    enforce_runtime_security()
+    start_security_watchdog()
+
     login = LoginWindow()
     login.mainloop()
     if not login.session:
         return
+    enforce_runtime_security()
 
     resource_dir, default_bins_dir, work_base_dir = _resolve_paths()
     email = login.session.email
