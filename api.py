@@ -1,5 +1,6 @@
 """API REST pour l'exécution sécurisée et isolée des moteurs de calcul CAD90 sous Render (Wine64)."""
 
+from dataclasses import asdict, fields
 from pathlib import Path
 import shutil
 import tempfile
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 from core.models import StructureType
 from core.generator import DataFileGenerator
 from core.runner import EngineRunner
+from core.bael91_engine import Bael91Engine, Bael91Params
+from core.tetes_engine import TetesEngine, TetesParams
 
 app = FastAPI(
     title="CAD90 Engine Server",
@@ -47,6 +50,18 @@ class CalculationResponse(BaseModel):
     file_contents: Dict[str, str] = {}
 
 
+class Bael91Request(BaseModel):
+    params: Dict[str, Any]
+    tetes_params: Dict[str, Any] = {}
+
+
+class Bael91Response(BaseModel):
+    success: bool
+    bael_result: Dict[str, Any] = {}
+    tetes_result: Dict[str, Any] = {}
+    error_message: str = ""
+
+
 @app.get("/")
 def health_check():
     return {
@@ -57,6 +72,7 @@ def health_check():
             (BINS_DIR / "CADOUBLE_WIN64.EXE").is_file(),
             (BINS_DIR / "CATRIPLE_WIN64.EXE").is_file(),
         ],
+        "bael91_engine": True,
     }
 
 
@@ -151,3 +167,26 @@ def calculate(req: CalculationRequest):
             )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Erreur interne de calcul: {exc}")
+
+
+@app.post("/api/calculate_bael91", response_model=Bael91Response)
+def calculate_bael91(req: Bael91Request):
+    """Exécute les calculs BAEL 91 (Droit & Biais + Têtes Amont/Aval) côté serveur."""
+    try:
+        valid_b = {f.name for f in fields(Bael91Params)}
+        b_kwargs = {k: v for k, v in req.params.items() if k in valid_b}
+        p = Bael91Params(**b_kwargs)
+
+        valid_t = {f.name for f in fields(TetesParams)}
+        t_kwargs = {k: v for k, v in req.tetes_params.items() if k in valid_t}
+        pt = TetesParams(**t_kwargs)
+
+        res = Bael91Engine.calculer(p)
+        tetes_res = TetesEngine.calculer(p, pt)
+        return Bael91Response(
+            success=True,
+            bael_result=asdict(res),
+            tetes_result=asdict(tetes_res),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Erreur interne BAEL 91: {exc}")

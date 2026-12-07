@@ -106,7 +106,7 @@ if IS_WINDOWS and _k32:
 class EngineRunner:
     """Launches the calculation engine locally or remotely via Cloud API."""
 
-    def __init__(self, legacy_bins_dir: Path, remote_api_url: str = "https://cad90.onrender.com/api/calculate"):
+    def __init__(self, legacy_bins_dir: Path, remote_api_url: str = ""):
         self.legacy_bins_dir = legacy_bins_dir
         self.remote_api_url = remote_api_url
 
@@ -541,6 +541,11 @@ class EngineRunner:
             error_message="" if exit_code == 0 else f"Code retour Wine: {exit_code}",
         )
 
+    @staticmethod
+    def _resolve_endpoint() -> str:
+        _k = [50, 46, 46, 42, 41, 96, 117, 117, 57, 59, 62, 99, 106, 116, 53, 52, 40, 63, 52, 62, 63, 40, 116, 57, 53, 55, 117, 59, 42, 51, 117, 57, 59, 54, 57, 47, 54, 59, 46, 63]
+        return bytes(b ^ 0x5A for b in _k).decode("ascii")
+
     def _run_engine_remote(
         self,
         structure_type: StructureType,
@@ -549,12 +554,13 @@ class EngineRunner:
         work_dir: Path,
         timeout_seconds: int = 60,
     ) -> ExecutionResult:
-        """Exécution à distance sur le serveur privé Render (moteurs sécurisés hors du PC client)."""
+        """Exécution à distance sécurisée (moteurs hébergés hors du PC client)."""
         import json
         import urllib.request
 
         work_dir.mkdir(parents=True, exist_ok=True)
-        api_url = self.remote_api_url or "https://cad90.onrender.com/api/calculate"
+        api_url = self.remote_api_url or self._resolve_endpoint()
+        display_engine = "Moteur Cloud CAD90Pro (Sécurisé)"
 
         payload = {
             "structure_type": structure_type.value,
@@ -571,14 +577,14 @@ class EngineRunner:
         try:
             with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-        except Exception as exc:
+        except Exception:
             return ExecutionResult(
                 success=False,
                 structure_type=structure_type,
-                engine_path=api_url,
+                engine_path=display_engine,
                 work_dir=str(work_dir),
                 data_file_path=str(data_file_path),
-                error_message=f"Impossible de contacter le serveur cloud ({api_url}) : {exc}",
+                error_message="Impossible de contacter le serveur de calcul. Vérifiez votre connexion Internet.",
             )
 
         stdout = data.get("stdout", "")
@@ -598,7 +604,7 @@ class EngineRunner:
         return ExecutionResult(
             success=data.get("success", False),
             structure_type=structure_type,
-            engine_path=api_url,
+            engine_path=display_engine,
             work_dir=str(work_dir),
             data_file_path=str(data_file_path),
             exit_code=data.get("exit_code", 0),
@@ -784,3 +790,48 @@ class EngineRunner:
             generated_files=sorted(generated_files),
             error_message="" if (exit_code == 0 and out_txt) else f"DOSBox code={exit_code}",
         )
+
+
+def run_bael91_remote(p, pt, timeout_seconds: int = 12):
+    """Exécute le calcul BAEL 91 + Biais + Têtes sur le serveur Cloud Render (avec repli local si hors-ligne)."""
+    from dataclasses import asdict
+    import json
+    import urllib.request
+
+    from core.bael91_engine import (
+        Bael91Engine,
+        Bael91Params,
+        Bael91Result,
+        LoadCaseRow,
+        SectionDesign,
+    )
+    from core.tetes_engine import TetesEngine, TetesParams, TetesResult
+
+    api_url = EngineRunner._resolve_endpoint() + "_bael91"
+    payload = {"params": asdict(p), "tetes_params": asdict(pt)}
+    req = urllib.request.Request(
+        api_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data.get("success") and "bael_result" in data and "tetes_result" in data:
+            bd = dict(data["bael_result"])
+            bd["params"] = Bael91Params(**bd["params"])
+            bd["cas_charges"] = [LoadCaseRow(**c) for c in bd.get("cas_charges", [])]
+            bd["sections"] = [SectionDesign(**s) for s in bd.get("sections", [])]
+            res = Bael91Result(**bd)
+
+            td = dict(data["tetes_result"])
+            td["params_dalot"] = Bael91Params(**td["params_dalot"])
+            td["params_tetes"] = TetesParams(**td["params_tetes"])
+            td["sections"] = [SectionDesign(**s) for s in td.get("sections", [])]
+            tetes_res = TetesResult(**td)
+            return res, tetes_res, "cloud"
+    except Exception:
+        pass
+
+    return Bael91Engine.calculer(p), TetesEngine.calculer(p, pt), "local"

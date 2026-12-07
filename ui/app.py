@@ -69,6 +69,12 @@ class DalotApp(tk.Tk):
         self.geometry("1300x780")
         self.minsize(1100, 640)
         self.configure(bg=C["bg"])
+        try:
+            ico = app_dir / "config" / "cad90.ico"
+            if ico.is_file():
+                self.iconbitmap(str(ico))
+        except Exception:
+            pass
 
         schema_path = app_dir / "config" / "parameters.json"
         self.schema = ParameterSchema(schema_path)
@@ -361,6 +367,16 @@ class DalotApp(tk.Tk):
                 activeforeground="#FFFFFF",
             )
             b.pack(side=tk.RIGHT, padx=(4, 0))
+
+        self.var_angle_biais = tk.StringVar(value="90.0")
+        tk.Entry(
+            inner, textvariable=self.var_angle_biais, width=6,
+            justify="center", font=("Segoe UI", 9),
+        ).pack(side=tk.RIGHT, padx=(2, 8))
+        tk.Label(
+            inner, text="Angle biais (°) :",
+            bg=C["status_bar"], fg=C["header_fg"], font=("Segoe UI", 9),
+        ).pack(side=tk.RIGHT)
 
     def _build_body(self) -> None:
         # PanedWindow horizontal pour que chaque colonne soit redimensionnable
@@ -1012,6 +1028,10 @@ class DalotApp(tk.Tk):
                 parsed_metrics=(
                     self._last_parsed.metrics if self._last_parsed else {}),
             )
+            try:
+                bq_params["angle_biais"] = max(30.0, min(90.0, float(self.var_angle_biais.get().replace(",", "."))))
+            except Exception:
+                pass
             export_bq_excel(
                 path, stype.value, bq_params, armatures, etriers)
             self.var_status.set(

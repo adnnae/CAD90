@@ -38,18 +38,19 @@ class DalotSketchCanvas(tk.Canvas):
 
     def update_sketch(self, structure_type: StructureType,
                       params: Dict[str, Any],
-                      parsed: Optional[ParsedResults] = None) -> None:
-        self._last_args = (structure_type, params, parsed)
+                      parsed: Optional[ParsedResults] = None,
+                      earth_pressure: Optional[Dict[str, float]] = None) -> None:
+        self._last_args = (structure_type, params, parsed, earth_pressure)
         self.redraw()
 
     def redraw(self) -> None:
         self.delete("all")
         if not self._last_args:
             return
-        st, params, parsed = self._last_args
+        st, params, parsed, earth_pressure = self._last_args
 
-        W = max(self.winfo_width(),  380)
-        H = max(self.winfo_height(), 300)
+        W = self.winfo_width() if self.winfo_width() > 20 else 560
+        H = self.winfo_height() if self.winfo_height() > 20 else 280
 
         cells  = {StructureType.SIMPLE: 1,
                   StructureType.DOUBLE: 2,
@@ -174,10 +175,52 @@ class DalotSketchCanvas(tk.Canvas):
                                  fill=_C["stirrup"], width=1.2)
                 y += 15
 
+        # ── Poussée des terres aux extrémités (optionnel) ──
+        right_dim_offset = 28
+        if earth_pressure:
+            s1 = float(earth_pressure.get("sigma1", 0.0))
+            s2 = float(earth_pressure.get("sigma2", 0.0))
+            w_max = 46.0
+            w1 = w_max * (s1 / s2) if s2 > 0 else 16.0
+            w1 = max(12.0, min(w_max, w1))
+            w2 = w_max
+
+            # Côté gauche (trapèze + flèches vers la droite)
+            gap = 6
+            xl_base = ox - gap
+            self.create_polygon(
+                xl_base, oy_top,
+                xl_base - w1, oy_top,
+                xl_base - w2, oy_bot,
+                xl_base, oy_bot,
+                fill="#FEF3C7", outline="#D97706", width=1.5,
+            )
+            for frac in (0.12, 0.38, 0.64, 0.90):
+                yy = oy_top + frac * dh_fr
+                ww = w1 + frac * (w2 - w1)
+                self.create_line(xl_base - ww, yy, xl_base, yy, fill="#D97706", arrow=tk.LAST, arrowshape=(5, 6, 3), width=1.3)
+            self.create_text(xl_base - w1 - 4, oy_top, anchor=tk.E, text=f"σ1={s1:.2f}", font=("Segoe UI", 7, "bold"), fill="#B45309")
+            self.create_text(xl_base - w2 - 4, oy_bot, anchor=tk.E, text=f"σ2={s2:.2f}", font=("Segoe UI", 7, "bold"), fill="#B45309")
+
+            # Côté droit (trapèze + flèches vers la gauche)
+            xr_base = ox + dw + gap
+            self.create_polygon(
+                xr_base, oy_top,
+                xr_base + w1, oy_top,
+                xr_base + w2, oy_bot,
+                xr_base, oy_bot,
+                fill="#FEF3C7", outline="#D97706", width=1.5,
+            )
+            for frac in (0.12, 0.38, 0.64, 0.90):
+                yy = oy_top + frac * dh_fr
+                ww = w1 + frac * (w2 - w1)
+                self.create_line(xr_base + ww, yy, xr_base, yy, fill="#D97706", arrow=tk.LAST, arrowshape=(5, 6, 3), width=1.3)
+            right_dim_offset = int(w2 + 20)
+
         # ── Cotations ──
-        self._dim_h(ox, ox + dw, oy_bot + 24,
+        self._dim_h(ox, ox + dw, oy_bot + 18,
                     f"Largeur totale = {total_w_m:.2f} m  (e = {ep:.2f} m)")
-        self._dim_v(ox + dw + 28, oy_top, oy_bot,
+        self._dim_v(ox + dw + right_dim_offset, oy_top, oy_bot,
                     f"H = {gab + 2*ep:.2f} m")
 
         # ── Légende (ancrée en bas du canvas) ──

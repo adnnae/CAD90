@@ -4,6 +4,9 @@ from pathlib import Path
 import sys
 
 from ui.app import DalotApp
+from ui.bael91_app import Bael91App
+from ui.login import LoginWindow
+from ui.norm_selector import NormSelectorWindow
 
 
 def _resolve_paths() -> tuple[Path, Path, Path]:
@@ -29,13 +32,48 @@ def _resolve_paths() -> tuple[Path, Path, Path]:
 
 
 def main() -> None:
+    login = LoginWindow()
+    login.mainloop()
+    if not login.session:
+        return
+
     resource_dir, default_bins_dir, work_base_dir = _resolve_paths()
-    app = DalotApp(
-        app_dir=resource_dir,
-        default_bins_dir=default_bins_dir,
-        work_base_dir=work_base_dir,
-    )
-    app.mainloop()
+    email = login.session.email
+
+    while True:
+        selector = NormSelectorWindow(app_dir=resource_dir, email=email)
+        selector.mainloop()
+        choice = selector.selected_norm
+        if not choice:
+            break
+
+        if choice == "CCBA68":
+            app = DalotApp(
+                app_dir=resource_dir,
+                default_bins_dir=default_bins_dir,
+                work_base_dir=work_base_dir,
+            )
+            app.title(f"CAD90Pro — Ponts Cadres en Béton Armé  [{email}]")
+            app.mainloop()
+            break
+        elif choice in ("BAEL91", "BAEL91_BIAIS"):
+            switch_requested = {"flag": False}
+
+            def on_switch() -> None:
+                switch_requested["flag"] = True
+
+            is_biais = choice == "BAEL91_BIAIS"
+            app = Bael91App(
+                app_dir=resource_dir,
+                user_email=email,
+                on_switch_norm=on_switch,
+                biais_mode=is_biais,
+            )
+            tag = "Dalots Biais BAEL 91" if is_biais else "Module BAEL 91"
+            app.title(f"CAD90Pro — {tag} (Simple, Double, Triple)  [{email}]")
+            app.mainloop()
+            if not switch_requested["flag"]:
+                break
 
 
 if __name__ == "__main__":
