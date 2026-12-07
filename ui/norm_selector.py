@@ -13,7 +13,7 @@ class NormSelectorWindow(tk.Tk):
         self.selected_norm: Optional[str] = None  # "CCBA68" or "BAEL91"
 
         self.title("CAD90Pro — Choix de la norme de calcul")
-        self.geometry("900x400")
+        self.geometry("1160x410")
         self.resizable(False, False)
         self.configure(bg="#F8FAFC")
 
@@ -26,9 +26,9 @@ class NormSelectorWindow(tk.Tk):
 
         # Center on screen
         self.update_idletasks()
-        x = (self.winfo_screenwidth() - 900) // 2
-        y = (self.winfo_screenheight() - 400) // 2
-        self.geometry(f"900x400+{x}+{y}")
+        x = (self.winfo_screenwidth() - 1160) // 2
+        y = (self.winfo_screenheight() - 410) // 2
+        self.geometry(f"1160x410+{x}+{y}")
 
         # Top stripe & header
         tk.Frame(self, bg="#2563EB", height=3).pack(fill="x")
@@ -91,7 +91,7 @@ class NormSelectorWindow(tk.Tk):
 
         # Card 3: Dalots Biais (BAEL 91)
         c3 = tk.Frame(cards, bg="#FFFFFF", highlightbackground="#0D9488", highlightthickness=2, padx=16, pady=16)
-        c3.pack(side="right", fill="both", expand=True, padx=(10, 0))
+        c3.pack(side="left", fill="both", expand=True, padx=8)
         tk.Label(c3, text="🧭  Dalots Biais (BAEL 91)", bg="#FFFFFF", fg="#0F766E", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         tk.Label(
             c3,
@@ -102,6 +102,22 @@ class NormSelectorWindow(tk.Tk):
             c3, text="Ouvrir Dalots Biais →",
             command=lambda: self._choose("BAEL91_BIAIS"),
             bg="#0D9488", fg="#FFFFFF", activebackground="#0F766E", activeforeground="#FFFFFF",
+            relief="flat", font=("Segoe UI", 10, "bold"), pady=9, cursor="hand2",
+        ).pack(side="bottom", fill="x")
+
+        # Card 4: Ouvrages Buses (BAEL 91 / SETRA)
+        c4 = tk.Frame(cards, bg="#FFFFFF", highlightbackground="#7C3AED", highlightthickness=2, padx=16, pady=16)
+        c4.pack(side="right", fill="both", expand=True, padx=(10, 0))
+        tk.Label(c4, text="⭕  Ouvrages Buses (BAEL 91)", bg="#FFFFFF", fg="#6D28D9", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        tk.Label(
+            c4,
+            text="Buses Circulaires Simple, Double & Triple.\nHydraulique SÉTRA (Q, V≤4m/s, τ≤0.75)\nFerraillage BAEL 91, Vue 3D, DXF & Excel",
+            bg="#FFFFFF", fg="#475569", font=("Segoe UI", 9), justify="left",
+        ).pack(anchor="w", pady=(8, 16), fill="x")
+        tk.Button(
+            c4, text="Ouvrir Module Buses →",
+            command=lambda: self._choose("BUSE"),
+            bg="#7C3AED", fg="#FFFFFF", activebackground="#5B21B6", activeforeground="#FFFFFF",
             relief="flat", font=("Segoe UI", 10, "bold"), pady=9, cursor="hand2",
         ).pack(side="bottom", fill="x")
 

@@ -14,6 +14,7 @@ from core.generator import DataFileGenerator
 from core.runner import EngineRunner
 from core.bael91_engine import Bael91Engine, Bael91Params
 from core.tetes_engine import TetesEngine, TetesParams
+from core.buse_engine import BuseEngine, BuseParams
 
 app = FastAPI(
     title="CAD90 Engine Server",
@@ -62,6 +63,16 @@ class Bael91Response(BaseModel):
     error_message: str = ""
 
 
+class BuseRequest(BaseModel):
+    params: Dict[str, Any]
+
+
+class BuseResponse(BaseModel):
+    success: bool
+    buse_result: Dict[str, Any] = {}
+    error_message: str = ""
+
+
 @app.get("/")
 def health_check():
     return {
@@ -73,6 +84,7 @@ def health_check():
             (BINS_DIR / "CATRIPLE_WIN64.EXE").is_file(),
         ],
         "bael91_engine": True,
+        "buse_engine": True,
     }
 
 
@@ -190,3 +202,16 @@ def calculate_bael91(req: Bael91Request):
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Erreur interne BAEL 91: {exc}")
+
+
+@app.post("/api/calculate_buse", response_model=BuseResponse)
+def calculate_buse(req: BuseRequest):
+    """Exécute les calculs Buse Circulaire (SETRA + BAEL 91) côté serveur."""
+    try:
+        valid_f = {f.name for f in fields(BuseParams)}
+        kwargs = {k: v for k, v in req.params.items() if k in valid_f}
+        p = BuseParams(**kwargs)
+        res = BuseEngine.calculer(p)
+        return BuseResponse(success=True, buse_result=asdict(res))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Erreur interne Buse: {exc}")
