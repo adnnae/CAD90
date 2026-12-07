@@ -5,8 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Dict, Optional
 
-from core.bael91_engine import Bael91Engine, Bael91Params, Bael91Result
-from core.tetes_engine import TetesEngine, TetesParams, TetesResult
+from core.bael91_models import Bael91Params, Bael91Result, TetesParams, TetesResult
 from core.runner import run_bael91_remote
 from core.dxf_export import export_bael91_dxf
 from core.avant_metre import export_avant_metre_xlsx

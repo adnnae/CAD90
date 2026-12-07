@@ -22,8 +22,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from PIL import Image, ImageDraw, ImageFont
 
-from core.bael91_engine import Bael91Result, SectionDesign
-from core.tetes_engine import TetesResult
+from core.bael91_models import Bael91Result, SectionDesign, TetesResult
 
 
 DIAMS_MM = [8, 10, 12, 14, 16, 20, 25]

@@ -15,8 +15,7 @@ import math
 import tkinter as tk
 from typing import Dict, List, Optional, Tuple
 
-from core.bael91_engine import Bael91Result, SectionDesign
-from core.tetes_engine import TetesResult
+from core.bael91_models import Bael91Result, SectionDesign, TetesResult
 
 
 # Segments 3D : ((x1, y1, z1), (x2, y2, z2), color, width, layer_key)

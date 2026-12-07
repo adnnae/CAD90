@@ -6,7 +6,7 @@ import math
 import tkinter as tk
 from typing import Optional
 
-from core.bael91_engine import Bael91Result
+from core.bael91_models import Bael91Result
 
 
 class BiaisPlanCanvas(tk.Canvas):

@@ -20,8 +20,7 @@ import math
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from core.bael91_engine import Bael91Result, SectionDesign
-from core.tetes_engine import TetesParams, TetesResult
+from core.bael91_models import Bael91Result, SectionDesign, TetesParams, TetesResult
 
 POIDS_LIN_KG_M: Dict[int, float] = {
     8: 0.395, 10: 0.617, 12: 0.888, 14: 1.210, 16: 1.580, 20: 2.470, 25: 3.850,

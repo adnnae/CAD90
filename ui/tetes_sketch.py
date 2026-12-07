@@ -6,8 +6,7 @@ import math
 import tkinter as tk
 from typing import Optional
 
-from core.bael91_engine import Bael91Params
-from core.tetes_engine import TetesParams, TetesResult
+from core.bael91_models import Bael91Params, TetesParams, TetesResult
 
 
 class TetesSketchCanvas(tk.Canvas):

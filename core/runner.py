@@ -792,20 +792,20 @@ class EngineRunner:
         )
 
 
-def run_bael91_remote(p, pt, timeout_seconds: int = 12):
-    """Exécute le calcul BAEL 91 + Biais + Têtes sur le serveur Cloud Render (avec repli local si hors-ligne)."""
+def run_bael91_remote(p, pt, timeout_seconds: int = 20):
+    """Exécute le calcul BAEL 91 + Biais + Têtes STRICTEMENT sur le serveur Cloud Render."""
     from dataclasses import asdict
     import json
     import urllib.request
 
-    from core.bael91_engine import (
-        Bael91Engine,
+    from core.bael91_models import (
         Bael91Params,
         Bael91Result,
         LoadCaseRow,
         SectionDesign,
+        TetesParams,
+        TetesResult,
     )
-    from core.tetes_engine import TetesEngine, TetesParams, TetesResult
 
     api_url = EngineRunner._resolve_endpoint() + "_bael91"
     payload = {"params": asdict(p), "tetes_params": asdict(pt)}
@@ -818,20 +818,23 @@ def run_bael91_remote(p, pt, timeout_seconds: int = 12):
     try:
         with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        if data.get("success") and "bael_result" in data and "tetes_result" in data:
-            bd = dict(data["bael_result"])
-            bd["params"] = Bael91Params(**bd["params"])
-            bd["cas_charges"] = [LoadCaseRow(**c) for c in bd.get("cas_charges", [])]
-            bd["sections"] = [SectionDesign(**s) for s in bd.get("sections", [])]
-            res = Bael91Result(**bd)
+    except Exception as exc:
+        raise ConnectionError(
+            "Impossible de contacter le serveur de calcul Cloud Render. Vérifiez votre connexion Internet."
+        ) from exc
 
-            td = dict(data["tetes_result"])
-            td["params_dalot"] = Bael91Params(**td["params_dalot"])
-            td["params_tetes"] = TetesParams(**td["params_tetes"])
-            td["sections"] = [SectionDesign(**s) for s in td.get("sections", [])]
-            tetes_res = TetesResult(**td)
-            return res, tetes_res, "cloud"
-    except Exception:
-        pass
+    if not (data.get("success") and "bael_result" in data and "tetes_result" in data):
+        raise RuntimeError(data.get("error_message") or "Réponse invalide du serveur de calcul.")
 
-    return Bael91Engine.calculer(p), TetesEngine.calculer(p, pt), "local"
+    bd = dict(data["bael_result"])
+    bd["params"] = Bael91Params(**bd["params"])
+    bd["cas_charges"] = [LoadCaseRow(**c) for c in bd.get("cas_charges", [])]
+    bd["sections"] = [SectionDesign(**s) for s in bd.get("sections", [])]
+    res = Bael91Result(**bd)
+
+    td = dict(data["tetes_result"])
+    td["params_dalot"] = Bael91Params(**td["params_dalot"])
+    td["params_tetes"] = TetesParams(**td["params_tetes"])
+    td["sections"] = [SectionDesign(**s) for s in td.get("sections", [])]
+    tetes_res = TetesResult(**td)
+    return res, tetes_res, "cloud"

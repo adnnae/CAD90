@@ -10,49 +10,17 @@ from dataclasses import dataclass, field
 import math
 from typing import List
 
-from core.bael91_engine import (
+from core.bael91_models import (
     Bael91Params,
     SectionDesign,
+    TetesParams,
+    TetesResult,
+)
+from core.bael91_engine import (
     _choisir_acier_ha,
     dimensionner_els_bael91,
     dimensionner_elu_bael91,
 )
-
-
-@dataclass
-class TetesParams:
-    angle_evasement_deg: float = 30.0   # Angle d'évasement des murs en aile (°)
-    hauteur_bout_m: float = 0.40        # Hauteur en extrémité libre du mur en aile (m)
-    pente_talus: float = 1.50           # Pente du talus (H/V = 3/2 -> 1.5)
-    ep_mur_aile: float = 0.25           # Épaisseur du voile des murs en aile (m)
-    larg_semelle: float = 1.60          # Largeur totale de la semelle du mur en aile (m)
-    larg_patin: float = 0.45            # Largeur du patin avant (m)
-    ep_semelle: float = 0.30            # Épaisseur de la semelle (m)
-    ep_mur_front: float = 0.25          # Épaisseur du mur de front / bandeau (m)
-    rehausse_front: float = 0.25        # Hauteur hors-remblai du mur de front / garde-corps (m)
-    prof_parafouille: float = 1.00      # Profondeur de la bêche parafouille sous radier (m)
-    ep_parafouille: float = 0.30        # Épaisseur de la bêche parafouille (m)
-    sigma_sol_adm_mpa: float = 0.20     # Contrainte admissible du sol (MPa = 20 t/m2)
-
-
-@dataclass
-class TetesResult:
-    params_dalot: Bael91Params
-    params_tetes: TetesParams
-    h_mur_max: float = 0.0
-    longueur_aile: float = 0.0
-    h_front: float = 0.0
-    ka: float = 0.0
-    # Stabilité externe mur en aile
-    poussee_tot_t: float = 0.0
-    poids_tot_t: float = 0.0
-    coeff_renversement: float = 0.0
-    coeff_glissement: float = 0.0
-    sigma_sol_max_mpa: float = 0.0
-    sigma_sol_min_mpa: float = 0.0
-    stabilite_ok: bool = True
-    sections: List[SectionDesign] = field(default_factory=list)
-    note_calcul: str = ""
 
 
 class TetesEngine:
