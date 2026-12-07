@@ -1,14 +1,20 @@
 """API REST pour l'exécution sécurisée et isolée des moteurs de calcul CAD90 sous Render (Wine64)."""
 
 from dataclasses import asdict, fields
+from datetime import datetime, timezone
+import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+import urllib.error
+import urllib.request
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from core.auth import _API_KEY_ENC, _PROJ_ID_ENC, _dec
 from core.models import StructureType
 from core.generator import DataFileGenerator
 from core.runner import EngineRunner
@@ -190,3 +196,197 @@ def calculate_bael91(req: Bael91Request):
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Erreur interne BAEL 91: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Intégration Paiement Whop + Création automatique de compte Firebase Auth
+# ---------------------------------------------------------------------------
+_WHOP_API_KEY = os.environ.get(
+    "WHOP_API_KEY",
+    "apik_IOfgEHS4PM67F_C8379597_C_9d322c7cc50f746526dc69dbae9b74d429e719fb1199d12b26c7e4d22ef3a3",
+)
+_WHOP_VARIANT_ID = os.environ.get("WHOP_VARIANT_ID", "plan_9ME3VwaL8eeip")
+_PENDING_WHOP_CHECKOUTS: Dict[str, Dict[str, str]] = {}
+_ACTIVATED_PAYMENTS: set[str] = set()
+
+
+class WhopCheckoutRequest(BaseModel):
+    email: str
+    password: str
+    redirect_origin: Optional[str] = None
+
+
+class WhopActivateRequest(BaseModel):
+    email: Optional[str] = None
+    password: Optional[str] = None
+    checkout_id: Optional[str] = None
+    payment_id: Optional[str] = None
+
+
+def _whop_http(path: str, method: str = "GET", body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    url = f"https://api.whop.com/api/v1{path}"
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {
+        "Authorization": f"Bearer {_WHOP_API_KEY}",
+        "Content-Type": "application/json",
+        "User-Agent": "CAD90Pro/2.0",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise HTTPException(status_code=502, detail=f"Erreur Whop ({exc.code}): {err_body}")
+
+
+def _firebase_http(url: str, method: str = "POST", body: Optional[Dict[str, Any]] = None, token: Optional[str] = None) -> Dict[str, Any]:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(err_body).get("error", {}).get("message", err_body)
+        except Exception:
+            err_msg = err_body
+        raise HTTPException(status_code=400, detail=f"Erreur Firebase : {err_msg}")
+
+
+@app.post("/api/whop/create-checkout")
+def whop_create_checkout(req: WhopCheckoutRequest):
+    """Crée une session de paiement Whop pour activer ensuite le compte Firebase."""
+    email = req.email.strip().lower()
+    password = req.password
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Adresse email invalide.")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="Le mot de passe doit contenir au moins 6 caractères.")
+
+    allowed_origins = ("https://cad90-4c1f6.web.app", "https://cad90pro.com", "https://www.cad90pro.com")
+    origin = (req.redirect_origin or "").rstrip("/")
+    if origin not in allowed_origins:
+        origin = "https://cad90-4c1f6.web.app"
+
+    whop_res = _whop_http(
+        "/checkout_configurations",
+        method="POST",
+        body={
+            "variant_id": _WHOP_VARIANT_ID,
+            "redirect_url": f"{origin}/?whop_checkout=1",
+            "metadata": {"cad90_email": email},
+        },
+    )
+    checkout_id = whop_res.get("id", "")
+    purchase_url = whop_res.get("purchase_url", "")
+    if not checkout_id or not purchase_url:
+        raise HTTPException(status_code=502, detail="Impossible de générer le lien de paiement Whop.")
+
+    _PENDING_WHOP_CHECKOUTS[checkout_id] = {"email": email, "password": password}
+    return {"checkout_id": checkout_id, "purchase_url": purchase_url}
+
+
+@app.post("/api/whop/verify-and-activate")
+def whop_verify_and_activate(req: WhopActivateRequest):
+    """Vérifie le paiement Whop côté serveur puis crée le compte Email/Password dans Firebase."""
+    checkout_id = (req.checkout_id or "").strip()
+    payment_id = (req.payment_id or "").strip()
+    pending = _PENDING_WHOP_CHECKOUTS.get(checkout_id, {})
+    email = (req.email or pending.get("email") or "").strip().lower()
+    password = req.password or pending.get("password") or ""
+
+    if "@" not in email or len(password) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Email ou mot de passe manquant (minimum 6 caractères requis).",
+        )
+
+    matched_payment: Optional[Dict[str, Any]] = None
+    if payment_id:
+        try:
+            p = _whop_http(f"/payments/{payment_id}")
+            if p.get("status") == "paid" and p.get("substatus") == "succeeded":
+                matched_payment = p
+        except HTTPException:
+            pass
+
+    if matched_payment is None:
+        recent = _whop_http("/payments?first=20")
+        for p in recent.get("data", []):
+            if p.get("status") != "paid" or p.get("substatus") != "succeeded":
+                continue
+            meta_email = str((p.get("metadata") or {}).get("cad90_email") or "").strip().lower()
+            user_email = str((p.get("user") or {}).get("email") or "").strip().lower()
+            p_checkout = str(p.get("checkout_configuration_id") or "")
+            if (
+                (payment_id and p.get("id") == payment_id)
+                or (checkout_id and p_checkout == checkout_id)
+                or (meta_email and meta_email == email)
+                or (user_email and user_email == email)
+            ):
+                matched_payment = p
+                break
+
+    if matched_payment is None:
+        raise HTTPException(
+            status_code=402,
+            detail="Paiement Whop non encore confirmé pour cet email. Finalisez le paiement puis réessayez.",
+        )
+
+    pid = str(matched_payment.get("id") or "")
+    if pid in _ACTIVATED_PAYMENTS:
+        return {
+            "success": True,
+            "email": email,
+            "payment_id": pid,
+            "message": "Ce paiement a déjà activé votre compte CAD90Pro.",
+        }
+
+    fb_key = _dec(_API_KEY_ENC)
+    fb_proj = _dec(_PROJ_ID_ENC)
+    signup_url = f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={fb_key}"
+    auth_res = _firebase_http(
+        signup_url,
+        method="POST",
+        body={"email": email, "password": password, "returnSecureToken": True},
+    )
+    uid = auth_res["localId"]
+    id_token = auth_res["idToken"]
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    doc_url = (
+        f"https://firestore.googleapis.com/v1/projects/{fb_proj}"
+        f"/databases/(default)/documents/licenses/{uid}"
+    )
+    _firebase_http(
+        doc_url,
+        method="PATCH",
+        token=id_token,
+        body={
+            "fields": {
+                "email": {"stringValue": email},
+                "hwid": {"stringValue": ""},
+                "pc_name": {"stringValue": ""},
+                "active": {"booleanValue": True},
+                "plan": {"stringValue": "unlimited_1pc"},
+                "whop_payment_id": {"stringValue": pid},
+                "activated_at": {"stringValue": now_iso},
+            }
+        },
+    )
+
+    if pid:
+        _ACTIVATED_PAYMENTS.add(pid)
+    _PENDING_WHOP_CHECKOUTS.pop(checkout_id, None)
+
+    return {
+        "success": True,
+        "email": email,
+        "payment_id": pid,
+        "message": "Paiement confirmé ! Votre compte CAD90Pro est créé et activé dans Firebase.",
+    }
