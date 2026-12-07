@@ -5,7 +5,6 @@ import sys
 
 from ui.app import DalotApp
 from ui.bael91_app import Bael91App
-from ui.buse_app import BuseApp
 from ui.login import LoginWindow
 from ui.norm_selector import NormSelectorWindow
 
@@ -72,20 +71,6 @@ def main() -> None:
             )
             tag = "Dalots Biais BAEL 91" if is_biais else "Module BAEL 91"
             app.title(f"CAD90Pro — {tag} (Simple, Double, Triple)  [{email}]")
-            app.mainloop()
-            if not switch_requested["flag"]:
-                break
-        elif choice == "BUSE":
-            switch_requested = {"flag": False}
-
-            def on_switch_b() -> None:
-                switch_requested["flag"] = True
-
-            app = BuseApp(
-                app_dir=resource_dir,
-                user_email=email,
-                on_switch_norm=on_switch_b,
-            )
             app.mainloop()
             if not switch_requested["flag"]:
                 break

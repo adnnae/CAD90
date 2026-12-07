@@ -838,36 +838,3 @@ def run_bael91_remote(p, pt, timeout_seconds: int = 20):
     td["sections"] = [SectionDesign(**s) for s in td.get("sections", [])]
     tetes_res = TetesResult(**td)
     return res, tetes_res, "cloud"
-
-
-def run_buse_remote(p, timeout_seconds: int = 20):
-    """Exécute le calcul Buse (SETRA + BAEL 91) STRICTEMENT sur le serveur Cloud Render."""
-    from dataclasses import asdict
-    import json
-    import urllib.request
-
-    from core.buse_models import BuseParams, BuseResult, BuseSectionDesign
-
-    api_url = EngineRunner._resolve_endpoint() + "_buse"
-    payload = {"params": asdict(p)}
-    req = urllib.request.Request(
-        api_url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:
-        raise ConnectionError(
-            "Impossible de contacter le serveur de calcul Cloud Render. Vérifiez votre connexion Internet."
-        ) from exc
-
-    if not (data.get("success") and "buse_result" in data):
-        raise RuntimeError(data.get("error_message") or "Réponse invalide du serveur Buse.")
-
-    bd = dict(data["buse_result"])
-    bd["params"] = BuseParams(**bd["params"])
-    bd["sections"] = [BuseSectionDesign(**s) for s in bd.get("sections", [])]
-    return BuseResult(**bd)
